@@ -1,81 +1,262 @@
 
+import os
+import sys
+import joblib
+import pandas as pd
+
+from pathlib import Path
+
 from model_utils import (
-    load_csv,
     prepare_sensor_features,
-    CURATED_DIR
+    get_historical_labels,
+    create_demo_labels,
+    train_spoilage_model,
+    predict_spoilage
 )
 
-def calculate_risk(row):
 
-    score = 0
+# --------------------------------------------------
+# PROJECT PATHS
+# --------------------------------------------------
 
-    temperature = row["avg_temperature"]
-    humidity = row["avg_humidity"]
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
-    # Temperature risk
-    if temperature > 8:
-        score += 50
+DATASET_PATHS = [
+    PROJECT_ROOT / "AtmoSync_Raw_Dataset" / "processed" /
+    "sensor_events_processed.csv",
 
-    elif temperature < 2:
-        score += 20
+    PROJECT_ROOT / "AtmoSync_Raw_Dataset" /
+    "sensor_events_raw.csv",
 
-    # Humidity risk
-    if humidity > 90:
-        score += 30
+    PROJECT_ROOT / "AtmoSync_Raw_Dataset" / "processed" /
+    "containers_processed.csv"
+]
 
-    elif humidity < 60:
-        score += 20
+MODEL_DIR = PROJECT_ROOT / "models"
+OUTPUT_DIR = PROJECT_ROOT / "outputs"
 
-    return min(score, 100)
+MODEL_DIR.mkdir(exist_ok=True)
+OUTPUT_DIR.mkdir(exist_ok=True)
 
-def classify_risk(score):
 
-    if score >= 70:
-        return "High Risk"
+# --------------------------------------------------
+# LOAD SENSOR DATA
+# --------------------------------------------------
 
-    elif score >= 40:
-        return "Medium Risk"
+def load_sensor_data():
 
-    return "Low Risk"
+    for path in DATASET_PATHS:
 
-def run_risk_scoring():
+        if path.exists():
 
-    print("Starting Risk Scoring Model...")
+            print(f"\nLoading dataset: {path.name}")
 
-    sensor_df = load_csv(
-        "sensor_events_processed.csv"
+            df = pd.read_csv(path)
+
+            if df.empty:
+                print("Dataset is empty. Trying next file.")
+                continue
+
+            print("Dataset loaded successfully.")
+            print("Rows:", len(df))
+            print("Columns:", df.columns.tolist())
+
+            return df
+
+    raise FileNotFoundError(
+        "No sensor dataset found!\n"
+        "Please check your AtmoSync_Raw_Dataset folder."
     )
+
+
+# --------------------------------------------------
+# MAIN SPOILAGE PREDICTION PIPELINE
+# --------------------------------------------------
+
+def run_spoilage_prediction():
+
+    print("\n====================================")
+    print("   ATMOSYNC SPOILAGE PREDICTION")
+    print("====================================")
+
+    print("\nStarting Spoilage Prediction Model...")
+
+    # 1. Load dataset
+    sensor_df = load_sensor_data()
+
+    # 2. Prepare features
+    print("\nPreparing sensor features...")
 
     features = prepare_sensor_features(sensor_df)
 
-    features["risk_score"] = features.apply(
-        calculate_risk,
+    if features.empty:
+        raise ValueError(
+            "No valid temperature and humidity records found."
+        )
+
+    print("Valid sensor records:", len(features))
+
+    # 3. Check historical labels
+    print("\nChecking historical spoilage labels...")
+
+    labels = get_historical_labels(
+        sensor_df,
+        features.index
+    )
+
+    if labels is not None:
+
+        print(
+            "Historical spoilage labels found."
+        )
+
+        label_source = "Historical labels"
+
+    else:
+
+        print(
+            "WARNING: No usable historical spoilage labels found."
+        )
+
+        print(
+            "Creating illustrative simulated proxy labels "
+            "for demonstration only."
+        )
+
+        labels = create_demo_labels(features)
+
+        label_source = "Simulated proxy labels"
+
+    # 4. Check class distribution
+    print("\nTraining label distribution:")
+
+    print(
+        labels.value_counts().sort_index().rename(
+            index={0: "No spoilage", 1: "Spoilage"}
+        )
+    )
+
+    if labels.nunique() < 2:
+        raise ValueError(
+            "The dataset has only one spoilage class. "
+            "A binary classifier cannot be trained. "
+            "Check your data or revise the demonstration "
+            "assumptions with domain validation."
+        )
+
+    # 5. Train model
+    print("\nTraining Random Forest model...")
+
+    try:
+
+        model = train_spoilage_model(
+            features,
+            labels
+        )
+
+    except ValueError as error:
+
+        raise ValueError(
+            f"Model training failed: {error}"
+        ) from error
+
+    # 6. Generate predictions
+    print("\nGenerating spoilage predictions...")
+
+    results = predict_spoilage(
+        model,
+        features
+    )
+
+    # 7. Add sensor readings
+    final_results = pd.concat(
+        [
+            features[["temperature", "humidity"]],
+            results
+        ],
         axis=1
     )
 
-    features["risk_category"] = (
-        features["risk_score"].apply(classify_risk)
+    # 8. Save model
+    model_path = MODEL_DIR / "spoilage_model.pkl"
+
+    joblib.dump(
+        {
+            "model": model,
+            "label_source": label_source,
+            "feature_columns": features.columns.tolist()
+        },
+        model_path
     )
 
-    features["recommended_action"] = (
-        features["risk_category"].map({
-            "High Risk": "Immediate inspection required",
-            "Medium Risk": "Monitor container conditions",
-            "Low Risk": "Normal monitoring"
-        })
+    # 9. Save prediction output
+    output_path = OUTPUT_DIR / "spoilage_predictions.csv"
+
+    final_results.to_csv(
+        output_path,
+        index=True
     )
 
-    output_file = (
-        CURATED_DIR / "container_risk_scores.csv"
+    # 10. Display results
+    print("\n====================================")
+    print("       SPOILAGE PREDICTION RESULTS")
+    print("====================================")
+
+    print("Label source:", label_source)
+
+    print(
+        final_results.head(15).to_string()
     )
 
-    features.to_csv(output_file, index=False)
+    print("\nRisk Distribution:")
 
-    print("\nRisk Scoring Completed!")
+    print(
+        final_results["risk_level"].value_counts()
+    )
 
-    print(features.head())
+    print("\nTotal records:", len(final_results))
 
-    print(f"\nSaved to: {output_file}")
+    print(
+        "Predicted spoilage:",
+        int(final_results["predicted_spoilage"].sum())
+    )
+
+    print(
+        "Predicted safe:",
+        int((final_results["predicted_spoilage"] == 0).sum())
+    )
+
+    print("\nModel saved at:")
+    print(model_path)
+
+    print("\nPredictions saved at:")
+    print(output_path)
+
+    print("\n====================================")
+    print("SPOILAGE PREDICTION COMPLETED")
+    print("====================================")
+
+    if label_source == "Simulated proxy labels":
+
+        print(
+            "\nIMPORTANT: This model was trained using "
+            "simulated proxy labels. Its predictions and "
+            "evaluation metrics are not validated real-world "
+            "spoilage predictions."
+        )
+
+
+# --------------------------------------------------
+# EXECUTION
+# --------------------------------------------------
 
 if __name__ == "__main__":
-    run_risk_scoring()
+
+    try:
+        run_spoilage_prediction()
+
+    except Exception as error:
+
+        print("\nERROR:", error)
+
+        sys.exit(1)
