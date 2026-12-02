@@ -14,17 +14,13 @@ from .data_transformation import transform_dataset
 # ATMOSYNC PROJECT PATHS
 # ==========================================
 
-# Main project directory
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-# Raw datasets are directly inside this folder
 DATASET_DIR = BASE_DIR / "AtmoSync_Raw_Dataset"
 
-# Output directories
 RAW_DIR = DATASET_DIR
 PROCESSED_DIR = DATASET_DIR / "processed"
 CURATED_DIR = DATASET_DIR / "curated"
-
 
 # Create output directories if missing
 PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
@@ -89,18 +85,28 @@ def run_etl_pipeline():
             # STEP 2: LOAD RAW DATA
             raw_df = pd.read_csv(raw_path)
 
-            print("Raw data loaded successfully")
+            if raw_df.empty:
+                raise ValueError(
+                    f"{filename} contains no records."
+                )
+
+            print("[OK] Raw data loaded successfully")
             print("Shape:", raw_df.shape)
 
             # STEP 3: CLEAN DATA
             cleaned_df = clean_dataset(raw_df)
+
+            if not isinstance(cleaned_df, pd.DataFrame):
+                raise TypeError(
+                    "clean_dataset() must return a pandas DataFrame."
+                )
 
             cleaned_df.to_csv(
                 processed_path,
                 index=False
             )
 
-            print("Data cleaning completed")
+            print("[OK] Data cleaning completed")
             print("Processed shape:", cleaned_df.shape)
 
             # STEP 4: VALIDATE DATA
@@ -111,9 +117,9 @@ def run_etl_pipeline():
 
             validation_results.append(validation)
 
-            if validation["status"] == "FAILED":
+            if validation["status"] != "PASSED":
 
-                print("Validation failed.")
+                print("[WARNING] Validation failed.")
                 print("Skipping transformation.")
 
                 continue
@@ -123,23 +129,28 @@ def run_etl_pipeline():
                 cleaned_df
             )
 
+            if not isinstance(transformed_df, pd.DataFrame):
+                raise TypeError(
+                    "transform_dataset() must return a pandas DataFrame."
+                )
+
             transformed_df.to_csv(
                 curated_path,
                 index=False
             )
 
-            print("Data transformation completed")
+            print("[OK] Data transformation completed")
 
             # STEP 6: DISPLAY OUTPUT
             print("\nGenerated files:")
             print("Processed:", processed_path)
             print("Curated:", curated_path)
 
-            print("\nDataset processing successful!")
+            print("\n[SUCCESS] Dataset processing completed.")
 
         except Exception as error:
 
-            print(f"\nERROR: {error}")
+            print(f"\n[ERROR] {filename}: {error}")
 
             validation_results.append({
                 "dataset": filename,
@@ -187,10 +198,41 @@ def run_etl_pipeline():
     print("\nETL PIPELINE EXECUTION COMPLETED")
     print("=" * 60)
 
+    return {
+        "total": len(DATASETS),
+        "successful": successful,
+        "failed": failed,
+        "validation_results": validation_results,
+        "report_path": report_path
+    }
+
 
 # ==========================================
-# EXECUTION
+# MAIN CONTROLLER INTEGRATION
+# ==========================================
+
+def run():
+
+    print("\n[DATA ENGINEERING] Starting ETL pipeline...")
+
+    results = run_etl_pipeline()
+
+    if results["failed"] > 0:
+        print(
+            f"\n[WARNING] ETL completed with "
+            f"{results['failed']} failed dataset(s)."
+        )
+    else:
+        print("\n[SUCCESS] All datasets passed ETL validation.")
+
+    print("[DATA ENGINEERING] Stage completed.")
+
+    return results
+
+
+# ==========================================
+# DIRECT EXECUTION
 # ==========================================
 
 if __name__ == "__main__":
-    run_etl_pipeline()
+    run()

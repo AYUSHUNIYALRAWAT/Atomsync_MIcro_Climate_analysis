@@ -1,12 +1,12 @@
 
-import os
 import sys
 import joblib
 import pandas as pd
 
 from pathlib import Path
 
-from model_utils import (
+# Package-relative import
+from .model_utils import (
     prepare_sensor_features,
     get_historical_labels,
     create_demo_labels,
@@ -15,9 +15,9 @@ from model_utils import (
 )
 
 
-# --------------------------------------------------
+# ==================================================
 # PROJECT PATHS
-# --------------------------------------------------
+# ==================================================
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
@@ -26,22 +26,26 @@ DATASET_PATHS = [
     "sensor_events_processed.csv",
 
     PROJECT_ROOT / "AtmoSync_Raw_Dataset" /
-    "sensor_events_raw.csv",
-
-    PROJECT_ROOT / "AtmoSync_Raw_Dataset" / "processed" /
-    "containers_processed.csv"
+    "sensor_events_raw.csv"
 ]
 
 MODEL_DIR = PROJECT_ROOT / "models"
 OUTPUT_DIR = PROJECT_ROOT / "outputs"
 
-MODEL_DIR.mkdir(exist_ok=True)
-OUTPUT_DIR.mkdir(exist_ok=True)
+MODEL_DIR.mkdir(
+    parents=True,
+    exist_ok=True
+)
+
+OUTPUT_DIR.mkdir(
+    parents=True,
+    exist_ok=True
+)
 
 
-# --------------------------------------------------
+# ==================================================
 # LOAD SENSOR DATA
-# --------------------------------------------------
+# ==================================================
 
 def load_sensor_data():
 
@@ -54,7 +58,11 @@ def load_sensor_data():
             df = pd.read_csv(path)
 
             if df.empty:
-                print("Dataset is empty. Trying next file.")
+
+                print(
+                    "Dataset is empty. Trying next file."
+                )
+
                 continue
 
             print("Dataset loaded successfully.")
@@ -69,9 +77,9 @@ def load_sensor_data():
     )
 
 
-# --------------------------------------------------
+# ==================================================
 # MAIN SPOILAGE PREDICTION PIPELINE
-# --------------------------------------------------
+# ==================================================
 
 def run_spoilage_prediction():
 
@@ -87,14 +95,20 @@ def run_spoilage_prediction():
     # 2. Prepare features
     print("\nPreparing sensor features...")
 
-    features = prepare_sensor_features(sensor_df)
+    features = prepare_sensor_features(
+        sensor_df
+    )
 
     if features.empty:
+
         raise ValueError(
             "No valid temperature and humidity records found."
         )
 
-    print("Valid sensor records:", len(features))
+    print(
+        "Valid sensor records:",
+        len(features)
+    )
 
     # 3. Check historical labels
     print("\nChecking historical spoilage labels...")
@@ -123,42 +137,55 @@ def run_spoilage_prediction():
             "for demonstration only."
         )
 
-        labels = create_demo_labels(features)
+        labels = create_demo_labels(
+            features
+        )
 
         label_source = "Simulated proxy labels"
+
+    # Align feature and label indices.
+    labels = labels.reindex(features.index)
+
+    valid_labels = labels.notna()
+
+    features = features.loc[valid_labels]
+    labels = labels.loc[valid_labels].astype(int)
+
+    if features.empty:
+
+        raise ValueError(
+            "No matching feature and label records available."
+        )
 
     # 4. Check class distribution
     print("\nTraining label distribution:")
 
     print(
-        labels.value_counts().sort_index().rename(
-            index={0: "No spoilage", 1: "Spoilage"}
+        labels.value_counts()
+        .sort_index()
+        .rename(
+            index={
+                0: "No spoilage",
+                1: "Spoilage"
+            }
         )
     )
 
     if labels.nunique() < 2:
+
         raise ValueError(
             "The dataset has only one spoilage class. "
             "A binary classifier cannot be trained. "
-            "Check your data or revise the demonstration "
-            "assumptions with domain validation."
+            "Check the data and demonstration assumptions."
         )
 
     # 5. Train model
     print("\nTraining Random Forest model...")
 
-    try:
-
-        model = train_spoilage_model(
-            features,
-            labels
-        )
-
-    except ValueError as error:
-
-        raise ValueError(
-            f"Model training failed: {error}"
-        ) from error
+    model = train_spoilage_model(
+        features,
+        labels
+    )
 
     # 6. Generate predictions
     print("\nGenerating spoilage predictions...")
@@ -171,7 +198,12 @@ def run_spoilage_prediction():
     # 7. Add sensor readings
     final_results = pd.concat(
         [
-            features[["temperature", "humidity"]],
+            features[
+                [
+                    "temperature",
+                    "humidity"
+                ]
+            ],
             results
         ],
         axis=1
@@ -218,12 +250,16 @@ def run_spoilage_prediction():
 
     print(
         "Predicted spoilage:",
-        int(final_results["predicted_spoilage"].sum())
+        int(
+            final_results["predicted_spoilage"].sum()
+        )
     )
 
     print(
         "Predicted safe:",
-        int((final_results["predicted_spoilage"] == 0).sum())
+        int(
+            (final_results["predicted_spoilage"] == 0).sum()
+        )
     )
 
     print("\nModel saved at:")
@@ -246,14 +282,24 @@ def run_spoilage_prediction():
         )
 
 
-# --------------------------------------------------
-# EXECUTION
-# --------------------------------------------------
+# ==================================================
+# MAIN CONTROLLER ENTRY POINT
+# ==================================================
+
+def run():
+
+    run_spoilage_prediction()
+
+
+# ==================================================
+# DIRECT EXECUTION
+# ==================================================
 
 if __name__ == "__main__":
 
     try:
-        run_spoilage_prediction()
+
+        run()
 
     except Exception as error:
 

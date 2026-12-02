@@ -20,19 +20,24 @@ FILES = {
 def load_datasets():
     datasets = {}
 
+    print("\nLoading datasets for exploratory analysis...")
+
     for name, filename in FILES.items():
         path = DATA_DIR / filename
 
         if not path.exists():
-            print(f"Missing file: {path}")
-            continue
+            raise FileNotFoundError(
+                f"Required dataset is missing: {path}"
+            )
 
         datasets[name] = pd.read_csv(path)
+        print(f"[OK] {name}: {datasets[name].shape}")
 
     return datasets
 
 
 def perform_eda():
+
     datasets = load_datasets()
     summary = []
 
@@ -67,13 +72,35 @@ def perform_eda():
 
     report = pd.DataFrame(summary)
 
-    report.to_csv(
-        OUTPUT_DIR / "eda_summary.csv",
-        index=False
-    )
+    report_path = OUTPUT_DIR / "eda_summary.csv"
 
-    print("\nEDA summary saved successfully!")
+    report.to_csv(report_path, index=False)
+
+    print("\n" + "=" * 50)
+    print("EXPLORATORY ANALYSIS SUMMARY")
+    print("=" * 50)
+
+    print(report.to_string(index=False))
+
+    print(f"\n[OK] EDA report saved: {report_path}")
+
+    return {
+        "datasets_analyzed": len(datasets),
+        "total_rows": int(report["rows"].sum()),
+        "report_path": str(report_path)
+    }
+
+
+def run():
+    print("\n[EXPLORATORY ANALYSIS] Starting...")
+
+    results = perform_eda()
+
+    print("\n[SUCCESS] Exploratory analysis completed.")
+    print("[EXPLORATORY ANALYSIS] Stage completed.")
+
+    return results
 
 
 if __name__ == "__main__":
-    perform_eda()
+    run()
