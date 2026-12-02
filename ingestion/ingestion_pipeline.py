@@ -6,12 +6,10 @@ from pathlib import Path
 # ATMOSYNC - DATA INGESTION PIPELINE
 # ============================================
 
-# Automatically identify project root
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 RAW_DIR = BASE_DIR / "AtmoSync_Raw_Dataset"
 
-# Existing raw datasets
 DATASETS = {
     "containers": "containers_raw.csv",
     "sensor_events": "sensor_events_raw.csv",
@@ -22,7 +20,7 @@ DATASETS = {
 
 
 # ============================================
-# 1. INGESTION / DATASET LOADING
+# 1. DATASET LOADING
 # ============================================
 
 def ingest_dataset(dataset_name, filename):
@@ -32,37 +30,39 @@ def ingest_dataset(dataset_name, filename):
     print(f"\nProcessing: {filename}")
 
     if not file_path.exists():
-        print("ERROR: File not found!")
+        print(f"[ERROR] File not found: {filename}")
         return None
 
     try:
+
         df = pd.read_csv(file_path)
 
         if df.empty:
-            print("WARNING: Dataset is empty!")
+            print(f"[WARNING] Dataset is empty: {filename}")
             return None
 
-        print("Status: Successfully loaded")
-        print("Total records:", len(df))
-        print("Total columns:", len(df.columns))
-        print("Columns:", list(df.columns))
+        print("[OK] Successfully loaded")
+        print("Records:", len(df))
+        print("Columns:", len(df.columns))
+        print("Available columns:", list(df.columns))
 
         return df
 
     except Exception as error:
-        print("ERROR:", error)
+
+        print(f"[ERROR] Loading {filename}: {error}")
         return None
 
 
 # ============================================
-# 2. INGEST ALL RAW DATASETS
+# 2. INGEST ALL DATASETS
 # ============================================
 
 def run_ingestion():
 
-    print("\n====================================")
-    print(" ATMOSYNC DATA INGESTION PIPELINE")
-    print("====================================")
+    print("\n========================================")
+    print("     ATMOSYNC DATA INGESTION")
+    print("========================================")
 
     datasets = {}
 
@@ -82,13 +82,13 @@ def run_ingestion():
 
 def ingestion_summary(datasets):
 
-    print("\n====================================")
-    print("       INGESTION SUMMARY")
-    print("====================================")
+    print("\n========================================")
+    print("          INGESTION SUMMARY")
+    print("========================================")
 
     for name, df in datasets.items():
 
-        print(f"{name}: {len(df)} records loaded")
+        print(f"[OK] {name}: {len(df)} records")
 
     missing = [
         filename
@@ -97,30 +97,52 @@ def ingestion_summary(datasets):
     ]
 
     if missing:
+
         print("\nMissing datasets:")
+
         for filename in missing:
             print("-", filename)
-    else:
-        print("\nAll five raw datasets are available.")
 
-    print("\nProject directory:", BASE_DIR)
-    print("Raw data location:", RAW_DIR)
+    print("\nSuccessfully loaded:",
+          len(datasets), "out of", len(DATASETS))
+
+    print("Project directory:", BASE_DIR)
+    print("Raw data directory:", RAW_DIR)
+
+    return datasets
 
 
 # ============================================
-# 4. MAIN EXECUTION
+# 4. STANDARD RUN FUNCTION
 # ============================================
 
-def main():
+def run():
+
+    print("\n[INGESTION] Starting data ingestion...")
 
     datasets = run_ingestion()
 
     ingestion_summary(datasets)
 
-    print("\n====================================")
-    print(" INGESTION PIPELINE COMPLETED")
-    print("====================================")
+    if not datasets:
+        raise RuntimeError(
+            "No datasets could be loaded."
+        )
+
+    print("\n[SUCCESS] Ingestion completed.")
+
+    return datasets
+
+
+# ============================================
+# 5. STANDALONE EXECUTION
+# ============================================
+
+def main():
+
+    return run()
 
 
 if __name__ == "__main__":
+
     main()

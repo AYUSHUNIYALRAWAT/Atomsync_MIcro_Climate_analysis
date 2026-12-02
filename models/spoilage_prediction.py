@@ -5,21 +5,34 @@ import pandas as pd
 
 from pathlib import Path
 
-from model_utils import (
-    load_csv,
+from .model_utils import (
     prepare_sensor_features,
-    get_historical_labels,
-    create_demo_labels,
-    train_spoilage_model,
     predict_spoilage
 )
 
 
 # ==================================================
-# PROJECT DIRECTORIES
+# PROJECT PATHS
 # ==================================================
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
+
+MODEL_PATH = (
+    PROJECT_ROOT /
+    "models" /
+    "spoilage_model.pkl"
+)
+
+OUTPUT_DIR = (
+    PROJECT_ROOT /
+    "outputs"
+)
+
+OUTPUT_DIR.mkdir(
+    parents=True,
+    exist_ok=True
+)
+
 
 DATASET_PATHS = [
     PROJECT_ROOT / "AtmoSync_Raw_Dataset" /
@@ -29,13 +42,6 @@ DATASET_PATHS = [
     "sensor_events_raw.csv"
 ]
 
-MODEL_DIR = PROJECT_ROOT / "models"
-
-OUTPUT_DIR = PROJECT_ROOT / "outputs"
-
-MODEL_DIR.mkdir(exist_ok=True)
-OUTPUT_DIR.mkdir(exist_ok=True)
-
 
 # ==================================================
 # LOAD SENSOR DATA
@@ -43,45 +49,101 @@ OUTPUT_DIR.mkdir(exist_ok=True)
 
 def load_sensor_data():
 
-    for dataset_path in DATASET_PATHS:
+    for path in DATASET_PATHS:
 
-        if dataset_path.exists():
+        if path.exists():
 
             print(
-                f"\nLoading: {dataset_path.name}"
+                f"\nLoading sensor dataset: {path.name}"
             )
 
-            df = load_csv(dataset_path)
+            df = pd.read_csv(path)
 
-            print("\nAvailable columns:")
-            print(df.columns.tolist())
+            if not df.empty:
 
-            return df
+                print(
+                    "Dataset loaded:",
+                    len(df),
+                    "records"
+                )
+
+                return df
 
     raise FileNotFoundError(
         "Sensor dataset not found. "
-        "Check AtmoSync_Raw_Dataset folder."
+        "Run the ingestion and ETL pipeline first."
     )
 
 
 # ==================================================
-# MAIN PREDICTION PIPELINE
+# LOAD TRAINED MODEL
 # ==================================================
 
-def run_spoilage_prediction():
+def load_trained_model():
 
-    print("\n====================================")
-    print(" ATMOSYNC SPOILAGE PREDICTION")
-    print("====================================")
+    if not MODEL_PATH.exists():
 
-    print("\nStarting Spoilage Prediction Model...")
+        raise FileNotFoundError(
+            "Trained spoilage model not found.\n"
+            "Please execute models.risk_scoring first."
+        )
 
-    # STEP 1: Load dataset
+    saved_data = joblib.load(
+        MODEL_PATH
+    )
 
+    if isinstance(saved_data, dict):
+
+        model = saved_data.get("model")
+
+        if model is None:
+
+            raise ValueError(
+                "The saved model file does not contain "
+                "a valid model."
+            )
+
+        feature_columns = saved_data.get(
+            "feature_columns",
+            None
+        )
+
+        label_source = saved_data.get(
+            "label_source",
+            "Unknown"
+        )
+
+    else:
+
+        # Compatibility with a model saved directly.
+        model = saved_data
+        feature_columns = None
+        label_source = "Unknown"
+
+    print("\nTrained model loaded successfully.")
+
+    print(
+        "Training label source:",
+        label_source
+    )
+
+    return model, feature_columns, label_source
+
+
+# ==================================================
+# GENERATE PREDICTIONS
+# ==================================================
+
+def generate_predictions():
+
+    print("\n========================================")
+    print("   ATMOSYNC FINAL SPOILAGE PREDICTION")
+    print("========================================")
+
+    # 1. Load data
     sensor_df = load_sensor_data()
 
-    # STEP 2: Feature engineering
-
+    # 2. Prepare features
     print("\nPreparing sensor features...")
 
     features = prepare_sensor_features(
@@ -91,112 +153,60 @@ def run_spoilage_prediction():
     if features.empty:
 
         raise ValueError(
-            "No valid sensor records found."
+            "No valid sensor features available."
         )
 
-    print(
-        "Valid records:",
-        len(features)
+    # 3. Load existing trained model
+    model, feature_columns, label_source = (
+        load_trained_model()
     )
 
-    # STEP 3: Historical labels
+    # 4. Match model training columns
+    if feature_columns is not None:
 
-    print("\nChecking historical labels...")
+        missing_columns = [
+            column
+            for column in feature_columns
+            if column not in features.columns
+        ]
 
-    labels = get_historical_labels(
-        sensor_df,
-        features.index
-    )
+        if missing_columns:
 
-    if labels is not None:
+            raise ValueError(
+                "Missing model feature columns: "
+                f"{missing_columns}"
+            )
 
-        label_source = "Historical labels"
+        features = features[
+            feature_columns
+        ]
 
-        print(
-            "Historical spoilage labels found."
-        )
+    # 5. Generate predictions
+    print("\nGenerating final predictions...")
 
-    else:
-
-        label_source = "Simulated proxy labels"
-
-        print(
-            "No historical labels found."
-        )
-
-        print(
-            "Generating illustrative proxy labels "
-            "for demonstration."
-        )
-
-        labels = create_demo_labels(
-            features
-        )
-
-    # STEP 4: Check label distribution
-
-    print("\nLabel distribution:")
-
-    print(
-        labels.value_counts().sort_index()
-    )
-
-    if labels.nunique() != 2:
-
-        raise ValueError(
-            "Only one class found. "
-            "Cannot train a binary classifier."
-        )
-
-    # STEP 5: Train model
-
-    print("\nTraining Random Forest model...")
-
-    model = train_spoilage_model(
-        features,
-        labels
-    )
-
-    # STEP 6: Generate predictions
-
-    print("\nGenerating predictions...")
-
-    results = predict_spoilage(
+    predictions = predict_spoilage(
         model,
         features
     )
 
-    # STEP 7: Combine results
-
+    # 6. Combine results
     final_results = pd.concat(
         [
             features[
-                ["temperature", "humidity"]
+                [
+                    "temperature",
+                    "humidity"
+                ]
             ],
-            results
+            predictions
         ],
         axis=1
     )
 
-    # STEP 8: Save model
-
-    model_path = (
-        MODEL_DIR / "spoilage_model.pkl"
-    )
-
-    joblib.dump(
-        {
-            "model": model,
-            "label_source": label_source,
-            "feature_columns": features.columns.tolist()
-        },
-        model_path
-    )
-
-    # STEP 9: Save predictions
-
+    # 7. Save results
     output_path = (
-        OUTPUT_DIR / "spoilage_predictions.csv"
+        OUTPUT_DIR /
+        "final_spoilage_predictions.csv"
     )
 
     final_results.to_csv(
@@ -204,72 +214,108 @@ def run_spoilage_prediction():
         index=True
     )
 
-    # STEP 10: Display output
+    # 8. Display results
+    print("\n========================================")
+    print("       FINAL PREDICTION SUMMARY")
+    print("========================================")
 
-    print("\n====================================")
-    print(" SPOILAGE PREDICTION RESULTS")
-    print("====================================")
+    print(
+        "\nLabel source:",
+        label_source
+    )
 
-    print("Label source:", label_source)
+    print(
+        "\nTotal sensor records:",
+        len(sensor_df)
+    )
 
-    print("\nPrediction results:")
+    print(
+        "Valid prediction records:",
+        len(final_results)
+    )
+
+    print(
+        "\nRisk distribution:"
+    )
+
+    print(
+        final_results[
+            "risk_level"
+        ].value_counts()
+    )
+
+    print(
+        "\nPredicted spoilage records:",
+        int(
+            final_results[
+                "predicted_spoilage"
+            ].sum()
+        )
+    )
+
+    print(
+        "Predicted safe records:",
+        int(
+            (
+                final_results[
+                    "predicted_spoilage"
+                ] == 0
+            ).sum()
+        )
+    )
+
+    print(
+        "\nAverage spoilage probability:",
+        round(
+            final_results[
+                "spoilage_probability"
+            ].mean(),
+            4
+        )
+    )
+
+    print("\nSample predictions:")
 
     print(
         final_results.head(15).to_string()
     )
 
-    print("\nRisk distribution:")
+    print("\nPrediction file saved at:")
 
-    print(
-        final_results["risk_level"].value_counts()
-    )
+    print(output_path)
 
-    print(
-        "\nTotal records:",
-        len(final_results)
-    )
-
-    print(
-        "Predicted spoilage:",
-        int(
-            final_results["predicted_spoilage"].sum()
-        )
-    )
-
-    print(
-        "Predicted safe:",
-        int(
-            (final_results["predicted_spoilage"] == 0).sum()
-        )
-    )
-
-    print("\nSaved model:", model_path)
-
-    print("Saved predictions:", output_path)
-
-    print("\n====================================")
-    print(" PREDICTION COMPLETED")
-    print("====================================")
+    print("\n========================================")
+    print("FINAL PREDICTION COMPLETED")
+    print("========================================")
 
     if label_source == "Simulated proxy labels":
 
         print(
-            "\nWARNING: Results are based on simulated "
-            "proxy labels, not verified spoilage data. "
-            "Metrics must not be interpreted as "
-            "real-world predictive performance."
+            "\nNOTE: Predictions use a model trained "
+            "on simulated proxy labels. They are "
+            "demonstration outputs, not validated "
+            "real-world spoilage predictions."
         )
 
 
 # ==================================================
-# EXECUTION
+# MAIN CONTROLLER ENTRY POINT
+# ==================================================
+
+def run():
+
+    generate_predictions()
+
+
+# ==================================================
+# DIRECT EXECUTION
 # ==================================================
 
 if __name__ == "__main__":
 
     try:
 
-        run_spoilage_prediction()
+        run()
 
     except Exception as error:
 

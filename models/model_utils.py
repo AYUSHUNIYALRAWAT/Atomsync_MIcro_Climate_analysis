@@ -80,6 +80,7 @@ HUMIDITY_ALIASES = [
     "humidity",
     "relative_humidity",
     "humidity_pct",
+    "relative_humidity_2m_pct",
     "humidity_percent",
     "avg_humidity",
     "average_humidity",
@@ -146,6 +147,41 @@ def prepare_sensor_features(sensor_df):
         errors="coerce"
     )
 
+    # Remove physically invalid humidity readings.
+    invalid_humidity = (
+        (features["humidity"] < 0) |
+        (features["humidity"] > 100)
+    )
+
+    invalid_count = int(invalid_humidity.sum())
+
+    if invalid_count > 0:
+
+        print(
+            f"Removing {invalid_count} records "
+            "with invalid humidity readings."
+        )
+
+        features.loc[
+            invalid_humidity,
+            "humidity"
+        ] = np.nan
+
+    # Remove non-finite values.
+    features = features.replace(
+        [np.inf, -np.inf],
+        np.nan
+    )
+
+    # Remove records with missing required readings.
+    features = features.dropna(
+        subset=[
+            "temperature",
+            "humidity"
+        ]
+    )
+
+    # Additional model features.
     features["temperature_squared"] = (
         features["temperature"] ** 2
     )
@@ -155,16 +191,13 @@ def prepare_sensor_features(sensor_df):
     )
 
     features["temperature_humidity"] = (
-        features["temperature"] * features["humidity"]
+        features["temperature"] *
+        features["humidity"]
     )
 
-    features = features.replace(
-        [np.inf, -np.inf],
-        np.nan
-    )
-
-    features = features.dropna(
-        subset=["temperature", "humidity"]
+    print(
+        "Valid feature records:",
+        len(features)
     )
 
     return features
@@ -247,7 +280,10 @@ def create_demo_labels(features):
 
     labels = (
         (temperature >= 12) |
-        ((temperature >= 10) & (humidity >= 85))
+        (
+            (temperature >= 10) &
+            (humidity >= 85)
+        )
     ).astype(int)
 
     return labels
@@ -307,7 +343,10 @@ def train_spoilage_model(features, labels):
 
     print(
         "Accuracy:",
-        round(accuracy_score(y_test, predictions), 4)
+        round(
+            accuracy_score(y_test, predictions),
+            4
+        )
     )
 
     print(
@@ -347,9 +386,16 @@ def train_spoilage_model(features, labels):
     )
 
     print("\nConfusion Matrix:")
-    print(confusion_matrix(y_test, predictions))
+
+    print(
+        confusion_matrix(
+            y_test,
+            predictions
+        )
+    )
 
     print("\nClassification Report:")
+
     print(
         classification_report(
             y_test,
