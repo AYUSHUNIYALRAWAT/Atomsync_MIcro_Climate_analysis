@@ -1,0 +1,5 @@
+commodity,market_name_cheapest,city_cheapest,state_cheapest,average_price_inr_per_quintal_cheapest,minimum_price_inr_per_quintal_cheapest,maximum_price_inr_per_quintal_cheapest,total_records_cheapest,market_name_expensive,city_expensive,state_expensive,average_price_inr_per_quintal_expensive,minimum_price_inr_per_quintal_expensive,maximum_price_inr_per_quintal_expensive,total_records_expensive,price_difference_inr_per_quintal,price_difference_percentage
+Apple,Azadpur,Delhi,Delhi,6937.860000000001,5095.85,8056.49,7,Koyambedu,Chennai,Tamil Nadu,7748.761428571429,5656.23,8935.65,7,810.9014285714284,11.688062724981886
+Onion,Koyambedu,Chennai,Tamil Nadu,2347.0142857142855,2073.25,2753.26,7,Vashi,Mumbai,Maharashtra,2538.16,1970.66,3122.27,7,191.14571428571435,8.14420753419238
+Potato,Vashi,Mumbai,Maharashtra,1431.4414285714286,1203.67,1629.49,7,Azadpur,Delhi,Delhi,1705.2471428571428,1139.58,2201.11,7,273.8057142857142,19.127971904443967
+Tomato,Koley Market,Kolkata,West Bengal,2063.808571428571,1434.4,2547.68,7,Yeshwanthpur,Bengaluru,Karnataka,2227.7842857142855,1974.9,2788.11,7,163.97571428571428,7.945296698337194

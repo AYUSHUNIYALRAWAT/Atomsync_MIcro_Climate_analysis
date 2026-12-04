@@ -1,0 +1,21 @@
+commodity,market_name,city,state,average_price_inr_per_quintal,minimum_price_inr_per_quintal,maximum_price_inr_per_quintal,total_records
+Apple,Azadpur,Delhi,Delhi,6937.860000000001,5095.85,8056.49,7
+Apple,Koley Market,Kolkata,West Bengal,7188.07,5837.77,8136.62,7
+Apple,Koyambedu,Chennai,Tamil Nadu,7748.761428571429,5656.23,8935.65,7
+Apple,Vashi,Mumbai,Maharashtra,7166.961428571429,6118.13,8402.11,7
+Apple,Yeshwanthpur,Bengaluru,Karnataka,7039.668571428571,6288.72,8215.3,7
+Onion,Azadpur,Delhi,Delhi,2532.537142857143,2284.08,2756.51,7
+Onion,Koley Market,Kolkata,West Bengal,2536.63,2241.87,2801.36,7
+Onion,Koyambedu,Chennai,Tamil Nadu,2347.0142857142855,2073.25,2753.26,7
+Onion,Vashi,Mumbai,Maharashtra,2538.16,1970.66,3122.27,7
+Onion,Yeshwanthpur,Bengaluru,Karnataka,2420.2985714285714,2083.75,2733.19,7
+Potato,Azadpur,Delhi,Delhi,1705.2471428571428,1139.58,2201.11,7
+Potato,Koley Market,Kolkata,West Bengal,1676.0828571428572,1526.95,2124.29,7
+Potato,Koyambedu,Chennai,Tamil Nadu,1617.8485714285714,1376.74,2112.4,7
+Potato,Vashi,Mumbai,Maharashtra,1431.4414285714286,1203.67,1629.49,7
+Potato,Yeshwanthpur,Bengaluru,Karnataka,1698.1028571428571,1533.06,1845.0,7
+Tomato,Azadpur,Delhi,Delhi,2116.652857142857,1859.88,2419.14,7
+Tomato,Koley Market,Kolkata,West Bengal,2063.808571428571,1434.4,2547.68,7
+Tomato,Koyambedu,Chennai,Tamil Nadu,2175.7400000000002,1900.33,2618.64,7
+Tomato,Vashi,Mumbai,Maharashtra,2148.6471428571426,1863.03,2349.59,7
+Tomato,Yeshwanthpur,Bengaluru,Karnataka,2227.7842857142855,1974.9,2788.11,7

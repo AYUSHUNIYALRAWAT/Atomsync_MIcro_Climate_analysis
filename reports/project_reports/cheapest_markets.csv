@@ -1,0 +1,5 @@
+commodity,market_name,city,state,average_price_inr_per_quintal,minimum_price_inr_per_quintal,maximum_price_inr_per_quintal,total_records
+Apple,Azadpur,Delhi,Delhi,6937.860000000001,5095.85,8056.49,7
+Onion,Koyambedu,Chennai,Tamil Nadu,2347.0142857142855,2073.25,2753.26,7
+Potato,Vashi,Mumbai,Maharashtra,1431.4414285714286,1203.67,1629.49,7
+Tomato,Koley Market,Kolkata,West Bengal,2063.808571428571,1434.4,2547.68,7
