@@ -1,3 +1,4 @@
+
 # Data Processing
 pandas>=2.2.0
 numpy>=1.26.0
@@ -30,3 +31,8 @@ reportlab>=4.1.0
 
 # Date and Time
 python-dateutil>=2.9.0
+
+pandas
+plotly
+streamlit
+
